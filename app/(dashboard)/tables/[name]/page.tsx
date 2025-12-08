@@ -18,9 +18,11 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { RefreshCw, AlertCircle, ChevronLeft, ChevronRight, Database, AlertTriangle, Filter, Zap, Trash2 } from 'lucide-react';
+import { RefreshCw, AlertCircle, ChevronLeft, ChevronRight, Database, AlertTriangle, Filter, Zap, Trash2, Plus, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { EditRowDialog } from '@/components/edit-row-dialog';
+import { CreateRowDialog } from '@/components/create-row-dialog';
 
 interface TablePageProps {
   params: Promise<{
@@ -42,6 +44,9 @@ export default function TablePage({ params }: TablePageProps) {
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editingRow, setEditingRow] = useState<Record<string, unknown> | null>(null);
   const maxRows = 10000; // Maximum rows to fetch from server
 
   // Reset page when table or page size changes
@@ -421,6 +426,16 @@ export default function TablePage({ params }: TablePageProps) {
           </div>
         </div>
         <div className="flex items-center gap-4">
+          {/* Add Row button */}
+          <Button 
+            onClick={() => setShowCreateDialog(true)} 
+            variant="default"
+            size="sm"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Add Row
+          </Button>
+
           {/* Delete selected button */}
           {selectedRows.size > 0 && (
             <Button 
@@ -596,6 +611,7 @@ export default function TablePage({ params }: TablePageProps) {
                           </div>
                         </TableHead>
                       ))}
+                      <TableHead className="w-20">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -617,6 +633,18 @@ export default function TablePage({ params }: TablePageProps) {
                             {formatCellValue(row[col.name])}
                           </TableCell>
                         ))}
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setEditingRow(row);
+                              setShowEditDialog(true);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -718,6 +746,36 @@ export default function TablePage({ params }: TablePageProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Create Row Dialog */}
+      <CreateRowDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        tableName={tableName}
+        columns={table?.columns || columns}
+        onSuccess={() => {
+          refetch();
+          setSelectedRows(new Set());
+        }}
+      />
+
+      {/* Edit Row Dialog */}
+      {editingRow && (
+        <EditRowDialog
+          open={showEditDialog}
+          onOpenChange={(open) => {
+            setShowEditDialog(open);
+            if (!open) setEditingRow(null);
+          }}
+          tableName={tableName}
+          columns={table?.columns || columns}
+          rowData={editingRow}
+          onSuccess={() => {
+            refetch();
+            setSelectedRows(new Set());
+          }}
+        />
+      )}
     </div>
   );
 }

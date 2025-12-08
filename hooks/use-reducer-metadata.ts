@@ -30,8 +30,8 @@ async function fetchReducerMetadata(): Promise<ReducerMetadataResult> {
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || 'Failed to fetch reducer metadata');
+    // Silently return empty if table doesn't exist (optional feature)
+    return { rows: [] };
   }
 
   const data = await response.json();

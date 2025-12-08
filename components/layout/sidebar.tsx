@@ -17,77 +17,30 @@ import {
   CheckCircle2,
   Loader2,
   Zap,
+  Sword,
+  Gamepad2,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { useConnection } from '@/hooks/use-connection';
 import { useTables } from '@/hooks/use-tables';
 import { useReducers } from '@/hooks/use-reducers';
-import { useReducerMetadata } from '@/hooks/use-reducer-metadata';
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 
 export function Sidebar() {
   const pathname = usePathname();
   const { data: health, isLoading: isHealthLoading } = useConnection();
   const { data: tablesData, isLoading: isTablesLoading } = useTables();
   const { data: reducersData, isLoading: isReducersLoading } = useReducers();
-  const { data: reducerMetadata, isLoading: isMetaLoading } = useReducerMetadata();
 
-  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
   const [openTableGroups, setOpenTableGroups] = useState<Record<string, boolean>>({});
 
   const isConnected = health?.status === 'connected';
   const hasError = health?.status === 'error';
   const tables = tablesData?.tables || [];
   const reducers = reducersData?.reducers || [];
-
-  const metaByName = useMemo(() => {
-    const map = new Map<string, {
-      category: string | null;
-      subcategory: string | null;
-      required_role: string | null;
-      description: string | null;
-      tags: string | null;
-      sort_order: number | null;
-      is_deprecated: boolean | null;
-    }>();
-    (reducerMetadata?.rows || []).forEach((row) => {
-      map.set(row.reducer_name, {
-        category: row.category ?? null,
-        subcategory: row.subcategory ?? null,
-        required_role: row.required_role ?? null,
-        description: row.description ?? null,
-        tags: row.tags ?? null,
-        sort_order: row.sort_order ?? null,
-        is_deprecated: row.is_deprecated ?? null,
-      });
-    });
-    return map;
-  }, [reducerMetadata]);
-
-  const groupedReducers = useMemo(() => {
-    if (!reducers.length || !metaByName.size) return null;
-
-    const groups: Record<string, { name: string; sort_order: number; is_deprecated: boolean }[]> = {};
-    for (const r of reducers) {
-      const meta = metaByName.get(r.name);
-      const isDeprecated = Boolean(meta?.is_deprecated);
-      if (isDeprecated) continue;
-      const rawCategory = (meta?.category || '').trim().toLowerCase();
-      const category = rawCategory || 'other';
-      const sortOrder = meta?.sort_order ?? 9999;
-      (groups[category] ||= []).push({ name: r.name, sort_order: sortOrder, is_deprecated: false });
-    }
-    // sort within categories
-    Object.values(groups).forEach(list => list.sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)));
-    return groups;
-  }, [reducers, metaByName]);
-
-  const categoryList = useMemo(() => {
-    if (!groupedReducers) return [] as string[];
-    return Object.keys(groupedReducers).sort();
-  }, [groupedReducers]);
 
   const groupedTables = useMemo(() => {
     if (!tables.length) return null;
@@ -139,6 +92,28 @@ export function Sidebar() {
             <LayoutDashboard className="h-4 w-4" />
             Dashboard
           </Link>
+
+          <Separator />
+
+          {/* Game Management Section */}
+          <div className="space-y-1">
+            <div className="px-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+              <Gamepad2 className="h-3 w-3" />
+              Game
+            </div>
+            <Link
+              href="/items"
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                pathname === '/items'
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Sword className="h-4 w-4" />
+              Item Templates
+            </Link>
+          </div>
 
           <Separator />
 
@@ -232,82 +207,21 @@ export function Sidebar() {
             <div className="px-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
               Reducers
             </div>
-            {isReducersLoading || isMetaLoading ? (
-              <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span>Loading...</span>
-              </div>
-            ) : !reducers.length ? (
-              <div className="px-3 py-2 text-xs text-muted-foreground">No reducers found</div>
-            ) : groupedReducers ? (
-              categoryList.map((category) => {
-                const items = groupedReducers[category] || [];
-                if (!items.length) return null;
-                const isOpen = openCategories[category] ?? false;
-                return (
-                  <div key={category} className="">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenCategories((prev) => ({ ...prev, [category]: !isOpen }))
-                      }
-                      className={cn(
-                        'flex w-full items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-foreground hover:bg-muted',
-                      )}
-                    >
-                      <span className="truncate capitalize">{category}</span>
-                      {isOpen ? (
-                        <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                      ) : (
-                        <ChevronRight className="h-3 w-3 text-muted-foreground" />
-                      )}
-                    </button>
-                    {isOpen && (
-                      <div className="mt-1 space-y-1">
-                        {items.map((item) => {
-                          const isActive = pathname === `/reducers/${item.name}`;
-                          return (
-                            <Link
-                              key={item.name}
-                              href={`/reducers/${item.name}`}
-                              className={cn(
-                                'ml-4 flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                                isActive
-                                  ? 'bg-primary text-primary-foreground font-medium'
-                                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                              )}
-                            >
-                              <Zap className="h-4 w-4 shrink-0" />
-                              <span className="truncate">{item.name}</span>
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              // Fallback to flat list if no metadata
-              reducers.map((reducer) => {
-                const isActive = pathname === `/reducers/${reducer.name}`;
-                return (
-                  <Link
-                    key={reducer.name}
-                    href={`/reducers/${reducer.name}`}
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                      isActive
-                        ? 'bg-primary text-primary-foreground font-medium'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <Zap className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{reducer.name}</span>
-                  </Link>
-                );
-              })
-            )}
+            <Link
+              href="/reducers"
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                pathname === '/reducers' || pathname.startsWith('/reducers/')
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Zap className="h-4 w-4" />
+              All Reducers
+              {!isReducersLoading && reducers.length > 0 && (
+                <span className="ml-auto text-xs opacity-70">{reducers.length}</span>
+              )}
+            </Link>
           </div>
 
           <Separator />
