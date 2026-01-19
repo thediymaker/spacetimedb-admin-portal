@@ -22,20 +22,25 @@ interface ReducerMetadataResult {
 }
 
 async function fetchReducerMetadata(): Promise<ReducerMetadataResult> {
-  const sql = 'select * from reducer_metadata';
-  const response = await fetch('/api/sql/query', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sql, maxRows: 10000 }),
-  });
+  try {
+    const sql = 'select * from reducer_metadata';
+    const response = await fetch('/api/sql/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sql, maxRows: 10000 }),
+    });
 
-  if (!response.ok) {
-    // Silently return empty if table doesn't exist (optional feature)
+    if (!response.ok) {
+      // Silently return empty if table doesn't exist (optional feature)
+      return { rows: [] };
+    }
+
+    const data = await response.json();
+    return { rows: (data.rows || []) as ReducerMetadataRow[] };
+  } catch (error) {
+    // Silently return empty if query fails (table might not exist)
     return { rows: [] };
   }
-
-  const data = await response.json();
-  return { rows: (data.rows || []) as ReducerMetadataRow[] };
 }
 
 export function useReducerMetadata() {

@@ -21,6 +21,9 @@ import {
   Gamepad2,
   ChevronDown,
   ChevronRight,
+  ShoppingCart,
+  Scroll,
+  Users,
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -112,6 +115,42 @@ export function Sidebar() {
             >
               <Sword className="h-4 w-4" />
               Item Templates
+            </Link>
+            <Link
+              href="/quests"
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                pathname === '/quests'
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Scroll className="h-4 w-4" />
+              Quests
+            </Link>
+            <Link
+              href="/vendors"
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                pathname === '/vendors'
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <ShoppingCart className="h-4 w-4" />
+              Vendors
+            </Link>
+            <Link
+              href="/npcs"
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                pathname === '/npcs' || pathname.startsWith('/npcs/')
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Users className="h-4 w-4" />
+              NPCs & Dialogs
             </Link>
           </div>
 

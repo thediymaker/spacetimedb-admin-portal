@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/table';
 import { Slider } from '@/components/ui/slider';
 import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
 import {
   RefreshCw,
   AlertCircle,
@@ -53,6 +54,10 @@ import {
   Loader2,
   Filter,
   X,
+  Sparkles,
+  Wand2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -402,12 +407,20 @@ export default function ItemsPage() {
   const [selectedItem, setSelectedItem] = useState<Record<string, unknown> | null>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGenerating, setIsGenerating] = useState<'name' | 'description' | 'image_prompt' | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
-  const { isLoading: isSchemaLoading } = useTable(TABLE_NAME);
+  const { data: tableSchema, isLoading: isSchemaLoading } = useTable(TABLE_NAME);
   const { data: tableData, isLoading: isDataLoading, error, refetch } = useTableData(TABLE_NAME, 10000);
 
   const isLoading = isSchemaLoading || isDataLoading;
   const allItems = tableData?.rows || [];
+  
+  // Get all column names from schema
+  const allColumns = useMemo(() => {
+    if (!tableSchema?.table?.columns) return [];
+    return tableSchema.table.columns.map((col: { name: string }) => col.name);
+  }, [tableSchema]);
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -451,6 +464,8 @@ export default function ItemsPage() {
       setFormData({
         item_id: '',
         name: '',
+        description: '',
+        image_prompt: '',
         item_type: 'Equipment',
         equip_slot: 'MainHand',
         max_stack: 1,
@@ -459,7 +474,65 @@ export default function ItemsPage() {
         rarity: 'Common',
         level_requirement: 0,
         item_level: 1,
+        tags: null, // tags column (13th column)
       });
+    }
+  }, []);
+
+  // AI Generation function
+  const generateWithAI = useCallback(async (type: 'name' | 'description' | 'image_prompt') => {
+    setIsGenerating(type);
+    try {
+      const response = await fetch('/api/ai/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type,
+          context: {
+            item_id: formData.item_id,
+            name: formData.name,
+            description: formData.description,
+            item_type: formData.item_type,
+            equip_slot: formData.equip_slot,
+            rarity: formData.rarity,
+            base_stats: formData.base_stats,
+            level_requirement: formData.level_requirement,
+            item_level: formData.item_level,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.details || err.error || 'Generation failed');
+      }
+
+      const data = await response.json();
+      if (data.content) {
+        handleFieldChange(type === 'image_prompt' ? 'image_prompt' : type, data.content);
+        toast.success(`${type.replace('_', ' ')} generated!`);
+      } else {
+        throw new Error('No content returned');
+      }
+    } catch (error) {
+      console.error('AI generation error:', error);
+      toast.error('Failed to generate', {
+        description: error instanceof Error ? error.message : 'Unknown error',
+      });
+    } finally {
+      setIsGenerating(null);
+    }
+  }, [formData]);
+
+  // Copy to clipboard function
+  const copyToClipboard = useCallback(async (text: string, field: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      toast.success('Copied to clipboard!');
+      setTimeout(() => setCopiedField(null), 2000);
+    } catch {
+      toast.error('Failed to copy');
     }
   }, []);
 
@@ -494,13 +567,26 @@ export default function ItemsPage() {
     };
 
     if (type === 'INSERT') {
-      const columns = ['item_id', 'name', 'item_type', 'equip_slot', 'max_stack', 'base_stats', 'stat_ranges', 'rarity', 'level_requirement', 'item_level'];
-      const values = columns.map(col => serializeValue(col, formData[col])).join(', ');
+      // Use all columns from schema, or fallback to hardcoded list
+      const columns = allColumns.length > 0 
+        ? allColumns 
+        : ['item_id', 'name', 'description', 'image_prompt', 'item_type', 'equip_slot', 'max_stack', 'base_stats', 'stat_ranges', 'rarity', 'level_requirement', 'item_level'];
+      
+      // Include ALL columns from the table schema (required by SpacetimeDB)
+      // For columns not in formData, use NULL (database will use defaults if available)
+      const values = columns.map(col => {
+        if (formData.hasOwnProperty(col) && formData[col] !== null && formData[col] !== undefined && formData[col] !== '') {
+          return serializeValue(col, formData[col]);
+        }
+        // For missing or empty columns, use NULL (tags is nullable)
+        return 'NULL';
+      }).join(', ');
+      
       return `INSERT INTO ${TABLE_NAME} (${columns.join(', ')}) VALUES (${values})`;
     }
 
     if (type === 'UPDATE') {
-      const columns = ['name', 'item_type', 'equip_slot', 'max_stack', 'base_stats', 'stat_ranges', 'rarity', 'level_requirement', 'item_level'];
+      const columns = ['name', 'description', 'image_prompt', 'item_type', 'equip_slot', 'max_stack', 'base_stats', 'stat_ranges', 'rarity', 'level_requirement', 'item_level'];
       const setClause = columns.map(col => `${col} = ${serializeValue(col, formData[col])}`).join(', ');
       const itemId = String(selectedItem?.item_id || formData.item_id).replace(/'/g, "''");
       return `UPDATE ${TABLE_NAME} SET ${setClause} WHERE item_id = '${itemId}'`;
@@ -602,13 +688,58 @@ export default function ItemsPage() {
           />
         </div>
         <div className="space-y-2">
-          <Label>Name</Label>
+          <div className="flex items-center justify-between">
+            <Label>Name</Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => generateWithAI('name')}
+              disabled={isGenerating !== null}
+              className="h-6 text-xs"
+            >
+              {isGenerating === 'name' ? (
+                <Loader2 className="h-3 w-3 animate-spin mr-1" />
+              ) : (
+                <Wand2 className="h-3 w-3 mr-1" />
+              )}
+              Generate
+            </Button>
+          </div>
           <Input
             value={String(formData.name || '')}
             onChange={(e) => handleFieldChange('name', e.target.value)}
             placeholder="e.g., Basic Sword"
           />
         </div>
+      </div>
+
+      {/* Description with AI */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Label>Description</Label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => generateWithAI('description')}
+            disabled={isGenerating !== null || !formData.name}
+            className="h-6 text-xs"
+          >
+            {isGenerating === 'description' ? (
+              <Loader2 className="h-3 w-3 animate-spin mr-1" />
+            ) : (
+              <Wand2 className="h-3 w-3 mr-1" />
+            )}
+            Generate
+          </Button>
+        </div>
+        <Textarea
+          value={String(formData.description || '')}
+          onChange={(e) => handleFieldChange('description', e.target.value)}
+          placeholder="A mystical blade forged in ancient fires..."
+          rows={3}
+        />
       </div>
 
       {/* Type and Slot */}
@@ -732,6 +863,58 @@ export default function ItemsPage() {
         ranges={(formData.stat_ranges as Record<string, { min: number; max: number }>) || {}}
         onChange={(ranges) => handleFieldChange('stat_ranges', ranges)}
       />
+
+      <Separator />
+
+      {/* Image Prompt with AI */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Label>Image Generation Prompt</Label>
+          <div className="flex items-center gap-1">
+            {String(formData.image_prompt || '').length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => copyToClipboard(String(formData.image_prompt), 'image_prompt')}
+                className="h-6 text-xs"
+              >
+                {copiedField === 'image_prompt' ? (
+                  <Check className="h-3 w-3 mr-1 text-green-500" />
+                ) : (
+                  <Copy className="h-3 w-3 mr-1" />
+                )}
+                Copy
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => generateWithAI('image_prompt')}
+              disabled={isGenerating !== null || !formData.name}
+              className="h-6 text-xs"
+            >
+              {isGenerating === 'image_prompt' ? (
+                <Loader2 className="h-3 w-3 animate-spin mr-1" />
+              ) : (
+                <Sparkles className="h-3 w-3 mr-1" />
+              )}
+              Generate
+            </Button>
+          </div>
+        </div>
+        <Textarea
+          value={String(formData.image_prompt || '')}
+          onChange={(e) => handleFieldChange('image_prompt', e.target.value)}
+          placeholder="Detailed prompt for AI image generation..."
+          rows={4}
+          className="font-mono text-xs"
+        />
+        <p className="text-xs text-muted-foreground">
+          Use the Copy button to send this prompt to your local AI image generator.
+        </p>
+      </div>
     </div>
   );
 
